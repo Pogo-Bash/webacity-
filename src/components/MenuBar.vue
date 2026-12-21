@@ -232,14 +232,13 @@ const {
   isPlaying,
   isRecording,
   hasAudio,
-  canUndo,
-  canRedo,
   canCut,
   canCopy,
   canPaste,
   canDelete,
   projectName
 } = storeToRefs(audioStore)
+const { canUndo, canRedo } = storeToRefs(historyStore)
 
 const menuOpen = ref(false)
 
@@ -280,32 +279,32 @@ function handleExport() {
 }
 
 function handleUndo() {
-  historyStore.undo()
+  audioStore.undo()
   closeMenu()
 }
 
 function handleRedo() {
-  historyStore.redo()
+  audioStore.redo()
   closeMenu()
 }
 
 function handleCut() {
-  audioStore.cutClip()
+  audioStore.cut()
   closeMenu()
 }
 
 function handleCopy() {
-  audioStore.copyClip()
+  audioStore.copy()
   closeMenu()
 }
 
 function handlePaste() {
-  audioStore.pasteClip()
+  audioStore.paste()
   closeMenu()
 }
 
 function handleDelete() {
-  audioStore.deleteClip(audioStore.selectedClipId)
+  audioStore.deleteSelected()
   closeMenu()
 }
 

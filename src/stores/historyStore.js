@@ -1,59 +1,51 @@
 import { defineStore } from 'pinia'
+import { markRaw } from 'vue'
+import { useAudioStore } from './audioStore'
 
+/**
+ * Undo/redo history. Each entry holds snapshots of the project before and
+ * after one edit (see audioStore.edit). Snapshots share AudioBuffers, so an
+ * entry costs only the clip descriptors, not the audio.
+ */
 export const useHistoryStore = defineStore('history', {
   state: () => ({
     undoStack: [],
     redoStack: [],
-    // Lower than a typical editor because each audio history entry can hold
-    // hundreds of MB of AudioBuffer references.
-    maxHistorySize: 20
+    maxHistorySize: 100
   }),
 
   getters: {
     canUndo: (state) => state.undoStack.length > 0,
-    canRedo: (state) => state.redoStack.length > 0
+    canRedo: (state) => state.redoStack.length > 0,
+    undoLabel: (state) => state.undoStack[state.undoStack.length - 1]?.label ?? null,
+    redoLabel: (state) => state.redoStack[state.redoStack.length - 1]?.label ?? null
   },
 
   actions: {
-    /**
-     * Execute a command and add it to history
-     */
-    execute(command) {
-      command.execute()
-      this.undoStack.push(command)
-      this.redoStack = [] // Clear redo stack when new action is performed
-
-      // Limit history size
-      if (this.undoStack.length > this.maxHistorySize) {
-        this.undoStack.shift()
-      }
+    push(label, before, after) {
+      this.undoStack.push(markRaw({ label, before: markRaw(before), after: markRaw(after) }))
+      this.redoStack = []
+      if (this.undoStack.length > this.maxHistorySize) this.undoStack.shift()
     },
 
-    /**
-     * Undo last command
-     */
+    /** Undo the last edit; returns its label, or null. */
     undo() {
-      if (!this.canUndo) return
-
-      const command = this.undoStack.pop()
-      command.undo()
-      this.redoStack.push(command)
+      const entry = this.undoStack.pop()
+      if (!entry) return null
+      useAudioStore().restoreSnapshot(entry.before)
+      this.redoStack.push(entry)
+      return entry.label
     },
 
-    /**
-     * Redo last undone command
-     */
+    /** Redo the last undone edit; returns its label, or null. */
     redo() {
-      if (!this.canRedo) return
-
-      const command = this.redoStack.pop()
-      command.execute()
-      this.undoStack.push(command)
+      const entry = this.redoStack.pop()
+      if (!entry) return null
+      useAudioStore().restoreSnapshot(entry.after)
+      this.undoStack.push(entry)
+      return entry.label
     },
 
-    /**
-     * Clear all history
-     */
     clear() {
       this.undoStack = []
       this.redoStack = []

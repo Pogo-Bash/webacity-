@@ -1,7 +1,7 @@
 <template>
   <div
     ref="clipElement"
-    class="absolute top-0 h-full cursor-move rounded overflow-hidden"
+    class="audio-clip absolute top-0 h-full rounded overflow-hidden"
     :class="[
       isSelected ? 'ring-2 ring-blue-400 border border-blue-400' : 'border border-gray-600',
     ]"
@@ -11,10 +11,7 @@
       backgroundColor: clip.color + '40' // Add transparency
     }"
     :title="clip.name"
-    draggable="true"
-    @click.stop="selectClip"
-    @dragstart="onDragStart"
-    @dragend="onDragEnd"
+    :data-clip-id="clip.id"
   >
     <!-- Waveform canvas -->
     <canvas
@@ -22,14 +19,23 @@
       class="w-full h-full"
     ></canvas>
 
-    <!-- Clip name overlay -->
-    <div class="absolute top-0 left-0 right-0 px-1 py-0.5 text-xs text-white bg-black bg-opacity-50 truncate pointer-events-none">
+    <!-- Title bar: drag here to move the clip (dragging on the waveform selects a range) -->
+    <div
+      class="clip-handle absolute top-0 left-0 right-0 h-5 px-1 text-xs leading-5 text-white bg-black bg-opacity-50 truncate cursor-move"
+      draggable="true"
+      title="Drag to move clip; click to select it"
+      @mousedown.stop
+      @click.stop="selectClip"
+      @dragstart="onDragStart"
+      @dragend="onDragEnd"
+    >
       {{ clip.name }}
     </div>
 
     <!-- Delete button -->
     <button
-      class="absolute top-0 right-0 w-5 h-5 bg-red-500 text-white text-xs flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
+      class="absolute top-0 right-0 w-5 h-5 z-10 bg-red-500 text-white text-xs flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
+      @mousedown.stop
       @click.stop="$emit('delete', clip.id)"
       title="Delete clip"
     >
@@ -114,8 +120,7 @@ const hasOverlap = computed(() => {
 
 // Select this clip
 function selectClip() {
-  audioStore.selectedClipId = props.clip.id
-  audioStore.selectedTrackId = props.trackId
+  audioStore.selectClip(props.trackId, props.clip.id)
 }
 
 // Draw visualization based on view mode

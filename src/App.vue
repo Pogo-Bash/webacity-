@@ -80,19 +80,26 @@
 
     <!-- Footer -->
     <footer class="bg-gray-900 border-t border-gray-700 px-6 py-2 text-xs text-gray-500">
-      <div class="flex items-center justify-between">
-        <div>
+      <div class="flex items-center justify-between gap-4">
+        <div class="truncate">
           Tracks: {{ tracks.length }} | Selected: {{ selectedTrack?.name || 'None' }}
           <span v-if="audioStore.selection" class="ml-2 text-blue-400">
             | Selection: {{ audioStore.selection.startTime.toFixed(2) }}s - {{ audioStore.selection.endTime.toFixed(2) }}s
           </span>
+          <span v-if="audioStore.statusMessage" class="ml-2 text-gray-300" data-testid="status">| {{ audioStore.statusMessage }}</span>
         </div>
-        <div class="flex gap-4">
+        <div class="flex gap-4 shrink-0">
+          <span
+            :class="audioStore.dspBackend === 'wasm' ? 'text-green-400' : 'text-yellow-500'"
+            :title="audioStore.dspBackend === 'wasm' ? 'Effects run on the compiled C++ DSP (public/wasm/webacity-dsp.wasm)' : 'Wasm DSP not loaded; effects use the JavaScript fallback'"
+            data-testid="dsp-backend"
+          >DSP: {{ audioStore.dspBackend === 'wasm' ? 'WebAssembly' : audioStore.dspBackend === 'js' ? 'JS fallback' : 'loading' }}</span>
           <span>Space: Play/Pause</span>
+          <span>Drag: select</span>
           <span>Ctrl+Z/Y: Undo/Redo</span>
           <span>Ctrl+X/C/V: Cut/Copy/Paste</span>
-          <span>Ctrl+E/G: Effects/Generate</span>
           <span>Del: Delete</span>
+          <span>Ctrl+B: Split</span>
         </div>
       </div>
     </footer>
@@ -113,7 +120,6 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useAudioStore } from './stores/audioStore'
 import { useHistoryStore } from './stores/historyStore'
-import { DeleteSelectionCommand } from './utils/commands'
 import { storeToRefs } from 'pinia'
 import { AutosaveService } from './services/autosave'
 import MenuBar from './components/MenuBar.vue'
@@ -222,109 +228,60 @@ function handleBeforeUnload(e) {
 }
 
 function handleKeyDown(e) {
-  // Ignore if typing in input field
   if (isTyping(e)) return
+  const mod = e.ctrlKey || e.metaKey
+  const key = e.key.toLowerCase()
 
-  // Spacebar: Play/Pause
   if (e.code === 'Space') {
     e.preventDefault()
-    if (audioStore.isPlaying) {
-      audioStore.pause()
-    } else {
-      audioStore.play()
-    }
-  }
-
-  // Ctrl/Cmd + Z: Undo
-  if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+    audioStore.togglePlay()
+  } else if (mod && key === 'z' && !e.shiftKey) {
     e.preventDefault()
-    if (historyStore.canUndo) {
-      historyStore.undo()
-      console.log('Undo')
-    }
-  }
-
-  // Ctrl/Cmd + Y or Ctrl/Cmd + Shift + Z: Redo
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+    audioStore.undo()
+  } else if (mod && (key === 'y' || (key === 'z' && e.shiftKey))) {
     e.preventDefault()
-    if (historyStore.canRedo) {
-      historyStore.redo()
-      console.log('Redo')
-    }
-  }
-
-  // Ctrl/Cmd + X: Cut
-  if ((e.ctrlKey || e.metaKey) && e.key === 'x') {
+    audioStore.redo()
+  } else if (mod && key === 'x') {
     e.preventDefault()
-    if (audioStore.canCut) {
-      audioStore.cutClip()
-      console.log('Cut clip')
-    }
-  }
-
-  // Ctrl/Cmd + C: Copy
-  if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
+    audioStore.cut()
+  } else if (mod && key === 'c') {
     e.preventDefault()
-    if (audioStore.canCopy) {
-      audioStore.copyClip()
-      console.log('Copied clip')
-    }
-  }
-
-  // Ctrl/Cmd + V: Paste
-  if ((e.ctrlKey || e.metaKey) && e.key === 'v') {
+    audioStore.copy()
+  } else if (mod && key === 'v') {
     e.preventDefault()
-    if (audioStore.canPaste) {
-      audioStore.pasteClip()
-      console.log('Pasted clip')
-    }
-  }
-
-  // Ctrl/Cmd + A: Select All
-  if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
+    audioStore.paste()
+  } else if (mod && key === 'a') {
     e.preventDefault()
-    if (selectedTrack.value && selectedTrack.value.duration) {
-      audioStore.setSelection(selectedTrack.value.id, 0, selectedTrack.value.duration)
-      console.log('Selected all')
-    }
-  }
-
-  // Escape: Clear selection
-  if (e.key === 'Escape') {
+    audioStore.selectAll()
+  } else if (mod && key === 'b') {
     e.preventDefault()
+    audioStore.sliceAtPlayhead()
+  } else if (key === 'escape') {
     audioStore.clearSelection()
-    console.log('Selection cleared')
-  }
-
-  // Delete or Backspace: Delete clip
-  if ((e.key === 'Delete' || e.key === 'Backspace') && audioStore.selectedClipId) {
+    audioStore.selectedClipId = null
+  } else if (key === 'delete' || key === 'backspace') {
+    if (audioStore.canDelete) {
+      e.preventDefault()
+      audioStore.deleteSelected()
+    }
+  } else if (key === 'home') {
     e.preventDefault()
-    audioStore.deleteClip()
-    console.log('Deleted clip')
-  }
-
-  // Ctrl/Cmd + I: Import
-  if ((e.ctrlKey || e.metaKey) && e.key === 'i') {
+    audioStore.seek(0)
+  } else if (key === 'end') {
+    e.preventDefault()
+    audioStore.seek(audioStore.duration)
+  } else if (mod && key === 'i') {
     e.preventDefault()
     importAudio()
-  }
-
-  // Ctrl/Cmd + E: Toggle Effects
-  if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
+  } else if (mod && e.shiftKey && key === 'e') {
+    e.preventDefault()
+    exportProject()
+  } else if (mod && key === 'e') {
     e.preventDefault()
     showEffects.value = !showEffects.value
-  }
-
-  // Ctrl/Cmd + G: Toggle Generator
-  if ((e.ctrlKey || e.metaKey) && e.key === 'g') {
+  } else if (mod && key === 'g') {
     e.preventDefault()
     showGenerator.value = !showGenerator.value
-  }
-
-  // Ctrl/Cmd + S: Toggle Snippets
-  if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-    e.preventDefault()
-    showSnippets.value = !showSnippets.value
   }
 }
 
@@ -358,26 +315,8 @@ function addTrack() {
   audioStore.addTrack()
 }
 
-function sliceAtPlayhead() {
-  const sliceTime = audioStore.currentTime
-  if (sliceTime <= 0) {
-    console.log('Invalid slice position')
-    return
-  }
-
-  const sliceCount = audioStore.sliceAtPlayhead(sliceTime)
-
-  if (sliceCount === 0) {
-    console.log('No tracks selected for slicing or no clips at playhead position')
-  }
-}
-
 function handlePlayPause() {
-  if (audioStore.isPlaying) {
-    audioStore.pause()
-  } else {
-    audioStore.play()
-  }
+  audioStore.togglePlay()
 }
 
 function handleRecord() {
@@ -394,7 +333,10 @@ function exportProject() {
     alert('No audio to export')
     return
   }
-  audioStore.exportProject()
+  audioStore.exportProject().catch(err => {
+    console.error('Export failed:', err)
+    alert('Export failed: ' + err.message)
+  })
 }
 </script>
 

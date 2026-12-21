@@ -3,6 +3,7 @@
  * Automatically saves project state including audio buffers to prevent data loss
  */
 import { markRaw } from 'vue'
+import { useHistoryStore } from '../stores/historyStore'
 
 const AUTOSAVE_DIR = 'webacity-autosave'
 const PROJECT_FILE = 'project.json'
@@ -459,10 +460,8 @@ export class AutosaveService {
       const projectJson = await file.text()
       const projectData = JSON.parse(projectJson)
 
-      // Clear existing project
-      this.audioStore.tracks = []
-      this.audioStore.selectedTrackId = null
-      this.audioStore.selectedClipId = null
+      // Clear existing project (tracks, engine nodes, history)
+      this.audioStore.clearProject()
 
       // Restore basic settings
       this.audioStore.projectName = projectData.projectName || 'Untitled Project'
@@ -513,8 +512,13 @@ export class AutosaveService {
 
       }
 
-      // Update duration (each track's duration is derived from its clips)
+      // Update duration (each track's duration is derived from its clips),
+      // push the restored volume/pan/mute into the engine, and start the
+      // undo history from the restored state.
       this.audioStore.updateDuration()
+      this.audioStore.syncEngineTracks()
+      this.audioStore.engine?.setMasterVolume(this.audioStore.masterVolume)
+      useHistoryStore().clear()
 
       console.log('✅ Project restored from OPFS')
       alert(`Project restored successfully!\n\nProject: ${projectData.projectName}\nTracks: ${projectData.tracks.length}`)

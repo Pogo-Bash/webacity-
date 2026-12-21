@@ -10,6 +10,19 @@ export class EffectsWorkerClient {
     this.nextId = 1
     // id -> { resolve, reject, onProgress }
     this.pending = new Map()
+    // 'wasm' or 'js' once the worker has reported which DSP it loaded
+    this.backend = null
+  }
+
+  /** Load the DSP in the worker and resolve with 'wasm' or 'js'. */
+  async warmUp() {
+    this._ensureWorker()
+    const id = this.nextId++
+    await new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject })
+      this.worker.postMessage({ id, type: 'ping' })
+    })
+    return this.backend
   }
 
   _ensureWorker() {
@@ -26,6 +39,7 @@ export class EffectsWorkerClient {
         entry.onProgress?.(event.data.percent)
       } else if (type === 'done') {
         this.pending.delete(id)
+        this.backend = event.data.backend || this.backend
         entry.resolve(event.data.processedBuffers)
       } else if (type === 'error') {
         this.pending.delete(id)

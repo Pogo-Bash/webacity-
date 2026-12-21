@@ -92,8 +92,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAudioStore } from '../stores/audioStore'
-import { useHistoryStore } from '../stores/historyStore'
-import { DeleteSelectionCommand } from '../utils/commands'
 
 const props = defineProps({
   visible: {
@@ -113,7 +111,6 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 
 const audioStore = useAudioStore()
-const historyStore = useHistoryStore()
 const menu = ref(null)
 
 const hasSelection = computed(() => audioStore.hasSelection)
@@ -173,42 +170,23 @@ function handleCreateSnippet() {
 }
 
 function handleCut() {
-  if (audioStore.canCut) {
-    const command = new DeleteSelectionCommand(audioStore, audioStore.selection.trackId, audioStore.selection)
-    if (audioStore.copySelection()) {
-      historyStore.execute(command)
-    }
-  }
+  audioStore.cut()
   emit('close')
 }
 
 function handleCopy() {
-  if (audioStore.canCopy) {
-    audioStore.copySelection()
-  }
+  audioStore.copy()
   emit('close')
 }
 
 function handlePaste() {
-  if (audioStore.canPaste && audioStore.clipboard) {
-    audioStore.pasteAtPosition(
-      props.trackId,
-      audioStore.clipboard.buffer,
-      audioStore.currentTime
-    )
-  }
+  if (props.trackId && !audioStore.selection) audioStore.selectedTrackId = props.trackId
+  audioStore.paste()
   emit('close')
 }
 
 function handleDelete() {
-  if (audioStore.hasSelection) {
-    const command = new DeleteSelectionCommand(
-      audioStore,
-      audioStore.selection.trackId,
-      audioStore.selection
-    )
-    historyStore.execute(command)
-  }
+  audioStore.deleteSelected()
   emit('close')
 }
 

@@ -1,11 +1,16 @@
 <template>
   <div class="track-container mb-4">
     <!-- Track Header -->
-    <div class="flex items-center gap-2 p-3 bg-gray-800 border-b border-gray-700">
+    <div
+      class="flex items-center gap-2 p-3 border-b border-gray-700 cursor-pointer"
+      :class="isSelectedTrack ? 'bg-gray-700' : 'bg-gray-800'"
+      @click="selectTrack"
+    >
       <!-- Selection Checkbox -->
       <input
         type="checkbox"
         v-model="track.selected"
+        @click.stop
         class="w-4 h-4 rounded border-gray-600 bg-gray-700 text-blue-600 focus:ring-2 focus:ring-blue-500 cursor-pointer"
         title="Select for slicing"
       />
@@ -13,6 +18,7 @@
       <div class="flex-1">
         <input
           v-model="track.name"
+          @click.stop
           class="bg-transparent text-white text-sm font-medium outline-none w-full"
           @blur="updateTrackName"
         />
@@ -22,7 +28,7 @@
       <div class="flex items-center gap-2">
         <!-- Mute Button -->
         <button
-          @click="toggleMute"
+          @click.stop="toggleMute"
           :class="['px-2 py-1 rounded text-xs font-bold transition-colors',
                    track.muted ? 'bg-red-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600']"
         >
@@ -31,7 +37,7 @@
 
         <!-- Solo Button -->
         <button
-          @click="toggleSolo"
+          @click.stop="toggleSolo"
           :class="['px-2 py-1 rounded text-xs font-bold transition-colors',
                    track.solo ? 'bg-yellow-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600']"
         >
@@ -40,7 +46,7 @@
 
         <!-- Delete Button -->
         <button
-          @click="deleteTrack"
+          @click.stop="deleteTrack"
           class="px-2 py-1 rounded text-xs bg-gray-700 text-gray-300 hover:bg-red-600 transition-colors"
         >
           ✕
@@ -51,7 +57,9 @@
     <!-- Waveform Display -->
     <div
       ref="trackContainer"
-      class="relative bg-gray-900 h-32"
+      class="track-lane relative bg-gray-900 h-32 cursor-text select-none"
+      :data-track-id="track.id"
+      @mousedown="startSelection"
       :class="{ 'ring-2 ring-blue-500': isDraggingOver }"
       @dragover.prevent="handleDragOver"
       @dragleave="handleDragLeave"
@@ -172,6 +180,11 @@ const trackContainer = ref(null)
 const volume = ref(props.track.volume)
 const pan = ref(props.track.pan)
 const isSelecting = ref(false)
+const isSelectedTrack = computed(() => audioStore.selectedTrackId === props.track.id)
+
+// Undo/redo replaces track objects; keep the sliders in step.
+watch(() => props.track.volume, v => { volume.value = v })
+watch(() => props.track.pan, v => { pan.value = v })
 const isDraggingOver = ref(false)
 const snapGuidePosition = ref(null)
 const showContextMenu = ref(false)
@@ -267,13 +280,12 @@ function toggleMute() {
 }
 
 function toggleSolo() {
-  props.track.solo = !props.track.solo
+  audioStore.toggleSolo(props.track.id)
 }
 
 function deleteTrack() {
-  if (confirm(`Delete track "${props.track.name}"?`)) {
-    audioStore.removeTrack(props.track.id)
-  }
+  // Undoable with Ctrl+Z, so no confirmation dialog
+  audioStore.removeTrack(props.track.id)
 }
 
 function updateVolume() {
@@ -288,45 +300,60 @@ function updateTrackName() {
   // Track name is already bound via v-model
 }
 
+// Mouse on the lane: click = move the playhead (and select the clip under
+// it); drag = select a time range, Audacity style.
 let selectionStartTime = 0
+let downX = 0
+let dragged = false
+
+function timeAtClientX(clientX) {
+  const rect = trackContainer.value.getBoundingClientRect()
+  const x = Math.max(0, Math.min(clientX - rect.left, rect.width))
+  const duration = audioStore.duration || props.track.duration || 0
+  return rect.width ? (x / rect.width) * duration : 0
+}
 
 function startSelection(e) {
-  // Only select on left click
-  if (e.button !== 0) return
-  if (!trackContainer.value) return
-
-  const rect = trackContainer.value.getBoundingClientRect()
-  const x = e.clientX - rect.left
-  const duration = audioStore.duration || props.track.duration || 0
-
-  selectionStartTime = (x / rect.width) * duration
-
+  if (e.button !== 0 || !trackContainer.value) return
+  e.preventDefault()
+  selectionStartTime = timeAtClientX(e.clientX)
+  downX = e.clientX
+  dragged = false
   isSelecting.value = true
   audioStore.selectedTrackId = props.track.id
+  window.addEventListener('mousemove', updateSelection)
+  window.addEventListener('mouseup', endSelection)
 }
 
 function updateSelection(e) {
   if (!isSelecting.value) return
-  if (!trackContainer.value) return
-
-  const rect = trackContainer.value.getBoundingClientRect()
-  const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width))
-  const duration = audioStore.duration || props.track.duration || 0
-
-  const currentTime = (x / rect.width) * duration
-  audioStore.setSelection(props.track.id, selectionStartTime, currentTime)
+  if (!dragged && Math.abs(e.clientX - downX) < 3) return
+  dragged = true
+  audioStore.setSelection(props.track.id, selectionStartTime, timeAtClientX(e.clientX))
 }
 
-function endSelection() {
+function endSelection(e) {
+  window.removeEventListener('mousemove', updateSelection)
+  window.removeEventListener('mouseup', endSelection)
   if (!isSelecting.value) return
   isSelecting.value = false
 
-  // Clear selection if it's too small (less than 0.01 seconds)
-  if (audioStore.selection) {
-    const { startTime, endTime } = audioStore.selection
-    if (Math.abs(endTime - startTime) < 0.01) {
-      audioStore.clearSelection()
-    }
+  if (!dragged) {
+    // Plain click: move the playhead, select the clip under the pointer
+    const t = selectionStartTime
+    audioStore.clearSelection()
+    const clip = props.track.clips.find(c => t >= c.startTime && t < c.startTime + c.duration)
+    if (clip) audioStore.selectClip(props.track.id, clip.id)
+    else audioStore.selectedClipId = null
+    audioStore.seek(t)
+    return
+  }
+
+  const sel = audioStore.selection
+  if (sel && sel.endTime - sel.startTime < 0.01) {
+    audioStore.clearSelection()
+  } else if (sel) {
+    audioStore.seek(sel.startTime)
   }
 }
 
@@ -430,9 +457,7 @@ function handleDrop(e) {
 }
 
 function deleteClip(clipId) {
-  if (confirm('Delete this clip?')) {
-    audioStore.removeClip(props.track.id, clipId)
-  }
+  audioStore.deleteClipById(clipId)
 }
 
 function formatDuration(seconds) {

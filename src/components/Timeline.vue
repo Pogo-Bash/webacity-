@@ -61,20 +61,8 @@ onMounted(() => {
   drawRuler()
   window.addEventListener('resize', drawRuler)
 
-  // Update playhead position periodically when playing
-  setInterval(() => {
-    if (audioStore.isPlaying) {
-      // Increment current time (this is simplified - in production you'd sync with actual playback)
-      audioStore.currentTime = Math.min(
-        audioStore.currentTime + 0.1,
-        audioStore.duration
-      )
-
-      if (audioStore.currentTime >= audioStore.duration) {
-        audioStore.stop()
-      }
-    }
-  }, 100)
+  // The playhead position comes from the store, which follows the
+  // AudioContext clock while playing.
 })
 
 watch(duration, () => {
@@ -175,11 +163,7 @@ function sliceAtPlayhead() {
     return
   }
 
-  const sliceCount = audioStore.sliceAtPlayhead(sliceTime)
-
-  if (sliceCount === 0) {
-    console.log('No tracks selected for slicing or no clips at playhead position')
-  }
+  audioStore.sliceAtPlayhead(sliceTime)
 }
 </script>
 

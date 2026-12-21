@@ -47,6 +47,20 @@
         </div>
       </div>
 
+      <!-- Edit Controls -->
+      <div class="flex items-center gap-1" data-testid="edit-controls">
+        <button class="toolbar-button text-xs px-2" :disabled="!historyStore.canUndo" @click="audioStore.undo()"
+          :title="historyStore.undoLabel ? `Undo ${historyStore.undoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'">Undo</button>
+        <button class="toolbar-button text-xs px-2" :disabled="!historyStore.canRedo" @click="audioStore.redo()"
+          :title="historyStore.redoLabel ? `Redo ${historyStore.redoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'">Redo</button>
+        <span class="w-px h-6 bg-gray-600 mx-1"></span>
+        <button class="toolbar-button text-xs px-2" :disabled="!audioStore.canCut" @click="audioStore.cut()" title="Cut selection or clip (Ctrl+X)">Cut</button>
+        <button class="toolbar-button text-xs px-2" :disabled="!audioStore.canCopy" @click="audioStore.copy()" title="Copy selection or clip (Ctrl+C)">Copy</button>
+        <button class="toolbar-button text-xs px-2" :disabled="!audioStore.canPaste" @click="audioStore.paste()" title="Paste at playhead, or over the selection (Ctrl+V)">Paste</button>
+        <button class="toolbar-button text-xs px-2" :disabled="!audioStore.canDelete" @click="audioStore.deleteSelected()" title="Delete selection or clip (Del)">Delete</button>
+        <button class="toolbar-button text-xs px-2" :disabled="!hasAudio" @click="audioStore.sliceAtPlayhead()" title="Split clips at the playhead (Ctrl+B)">Split</button>
+      </div>
+
       <!-- Center: Project Name -->
       <div class="flex items-center gap-2">
         <input
@@ -72,7 +86,7 @@
           @click="exportAudio"
           class="toolbar-button"
           :disabled="!hasAudio"
-          title="Export Audio"
+          title="Export mix as WAV (Ctrl+Shift+E)"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
@@ -123,9 +137,11 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useAudioStore } from '../stores/audioStore'
+import { useHistoryStore } from '../stores/historyStore'
 import { storeToRefs } from 'pinia'
 
 const audioStore = useAudioStore()
+const historyStore = useHistoryStore()
 const { isPlaying, projectName, hasAudio } = storeToRefs(audioStore)
 
 const fileInput = ref(null)
@@ -177,30 +193,14 @@ async function handleFileImport(event) {
   event.target.value = ''
 }
 
-function exportAudio() {
-  const selectedTrack = audioStore.selectedTrack
-  if (!selectedTrack) {
-    alert('Please select a track to export')
-    return
+async function exportAudio() {
+  // Mix of all audible tracks, rendered offline, as 16-bit WAV
+  try {
+    await audioStore.exportProject('wav')
+  } catch (error) {
+    console.error('Export failed:', error)
+    alert('Export failed: ' + error.message)
   }
-
-  const result = audioStore.exportTrack(selectedTrack.id)
-  if (!result) {
-    alert('Failed to export track')
-    return
-  }
-
-  const { blob, filename } = result
-
-  // Create download link
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
 }
 
 function addTrack() {

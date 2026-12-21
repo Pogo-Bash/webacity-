@@ -427,12 +427,13 @@ async function startSeparation() {
 
   try {
     // Get audio buffer
-    if (!selectedTrack.value.buffer) {
+    const trackBuffer = audioStore.getTrackMixdown(selectedTrack.value.id)
+    if (!trackBuffer) {
       throw new Error('No audio buffer available')
     }
 
     // Convert AudioBuffer to WAV Blob
-    const wavBlob = await audioBufferToWavBlob(selectedTrack.value.buffer)
+    const wavBlob = await audioBufferToWavBlob(trackBuffer)
 
     // Create separation job
     const preset = SEPARATION_PRESETS[selectedPreset.value]
@@ -528,8 +529,7 @@ async function addStemToTrack(stem) {
     const audioBuffer = await audioStore.engine.audioContext.decodeAudioData(arrayBuffer)
 
     // Add as new track
-    const track = audioStore.addTrack(`${stem.name}`)
-    audioStore.addClipToTrack(track.id, audioBuffer, 0, stem.name)
+    audioStore.addTrackWithBuffer(`${stem.name}`, audioBuffer)
 
     console.log(`✅ Added ${stem.name} to timeline`)
   } catch (error) {

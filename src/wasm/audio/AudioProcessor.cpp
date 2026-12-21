@@ -1,120 +1,49 @@
-#include <emscripten/emscripten.h>
-#include <emscripten/bind.h>
-#include <vector>
+// Gain, fade and reorder processors (one channel, in place).
+#include "../include/dsp.h"
 #include <cmath>
+#include <cstdlib>
 #include <algorithm>
 
-using namespace emscripten;
+WDSP_EXPORT float* wdsp_alloc(int32_t samples) {
+    return static_cast<float*>(std::malloc(sizeof(float) * (samples > 0 ? samples : 1)));
+}
 
-class AudioProcessor {
-private:
-    std::vector<float> buffer;
-    int sampleRate;
-    int channels;
+WDSP_EXPORT void wdsp_free(float* ptr) { std::free(ptr); }
 
-public:
-    AudioProcessor() : sampleRate(44100), channels(2) {}
+static inline float clamp1(float v) { return v < -1.0f ? -1.0f : (v > 1.0f ? 1.0f : v); }
 
-    void setSampleRate(int rate) {
-        sampleRate = rate;
-    }
+WDSP_EXPORT void wdsp_amplify(float* data, int32_t n, float factor) {
+    for (int32_t i = 0; i < n; i++) data[i] = clamp1(data[i] * factor);
+}
 
-    void setChannels(int ch) {
-        channels = ch;
-    }
+WDSP_EXPORT float wdsp_peak(const float* data, int32_t n) {
+    float peak = 0.0f;
+    for (int32_t i = 0; i < n; i++) peak = std::max(peak, std::fabs(data[i]));
+    return peak;
+}
 
-    // Amplify audio by a given factor
-    std::vector<float> amplify(const std::vector<float>& input, float factor) {
-        std::vector<float> output(input.size());
-        for (size_t i = 0; i < input.size(); i++) {
-            output[i] = std::clamp(input[i] * factor, -1.0f, 1.0f);
-        }
-        return output;
-    }
+WDSP_EXPORT void wdsp_normalize(float* data, int32_t n, float targetPeak) {
+    float peak = wdsp_peak(data, n);
+    if (peak < 0.0001f) return;
+    wdsp_amplify(data, n, targetPeak / peak);
+}
 
-    // Normalize audio to peak level
-    std::vector<float> normalize(const std::vector<float>& input, float targetPeak = 1.0f) {
-        // Find peak
-        float peak = 0.0f;
-        for (float sample : input) {
-            peak = std::max(peak, std::abs(sample));
-        }
+// Normalize several channels by their shared peak so stereo balance is kept.
+WDSP_EXPORT void wdsp_scale(float* data, int32_t n, float factor) {
+    for (int32_t i = 0; i < n; i++) data[i] *= factor;
+}
 
-        // Avoid division by zero
-        if (peak < 0.0001f) {
-            return input;
-        }
+WDSP_EXPORT void wdsp_fade_in(float* data, int32_t n, int32_t fadeSamples) {
+    int32_t len = std::min(std::max(fadeSamples, 0), n);
+    for (int32_t i = 0; i < len; i++) data[i] *= static_cast<float>(i) / static_cast<float>(len);
+}
 
-        // Calculate amplification factor
-        float factor = targetPeak / peak;
+WDSP_EXPORT void wdsp_fade_out(float* data, int32_t n, int32_t fadeSamples) {
+    int32_t len = std::min(std::max(fadeSamples, 0), n);
+    int32_t start = n - len;
+    for (int32_t i = 0; i < len; i++) data[start + i] *= 1.0f - static_cast<float>(i) / static_cast<float>(len);
+}
 
-        return amplify(input, factor);
-    }
-
-    // Simple fade in
-    std::vector<float> fadeIn(const std::vector<float>& input, int fadeSamples) {
-        std::vector<float> output = input;
-        int actualFade = std::min(fadeSamples, (int)input.size());
-
-        for (int i = 0; i < actualFade; i++) {
-            float factor = (float)i / (float)actualFade;
-            output[i] *= factor;
-        }
-
-        return output;
-    }
-
-    // Simple fade out
-    std::vector<float> fadeOut(const std::vector<float>& input, int fadeSamples) {
-        std::vector<float> output = input;
-        int actualFade = std::min(fadeSamples, (int)input.size());
-        int startPos = input.size() - actualFade;
-
-        for (int i = 0; i < actualFade; i++) {
-            float factor = 1.0f - ((float)i / (float)actualFade);
-            output[startPos + i] *= factor;
-        }
-
-        return output;
-    }
-
-    // Reverse audio
-    std::vector<float> reverse(const std::vector<float>& input) {
-        std::vector<float> output(input.size());
-        std::reverse_copy(input.begin(), input.end(), output.begin());
-        return output;
-    }
-
-    // Mix two audio buffers
-    std::vector<float> mix(const std::vector<float>& input1,
-                          const std::vector<float>& input2,
-                          float ratio1 = 0.5f,
-                          float ratio2 = 0.5f) {
-        size_t size = std::min(input1.size(), input2.size());
-        std::vector<float> output(size);
-
-        for (size_t i = 0; i < size; i++) {
-            output[i] = std::clamp(
-                input1[i] * ratio1 + input2[i] * ratio2,
-                -1.0f, 1.0f
-            );
-        }
-
-        return output;
-    }
-};
-
-EMSCRIPTEN_BINDINGS(audio_processor) {
-    class_<AudioProcessor>("AudioProcessor")
-        .constructor<>()
-        .function("setSampleRate", &AudioProcessor::setSampleRate)
-        .function("setChannels", &AudioProcessor::setChannels)
-        .function("amplify", &AudioProcessor::amplify)
-        .function("normalize", &AudioProcessor::normalize)
-        .function("fadeIn", &AudioProcessor::fadeIn)
-        .function("fadeOut", &AudioProcessor::fadeOut)
-        .function("reverse", &AudioProcessor::reverse)
-        .function("mix", &AudioProcessor::mix);
-
-    register_vector<float>("VectorFloat");
+WDSP_EXPORT void wdsp_reverse(float* data, int32_t n) {
+    std::reverse(data, data + n);
 }

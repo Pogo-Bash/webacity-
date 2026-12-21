@@ -13,10 +13,6 @@ class AudioEngine {
     this.isPlaying = false;
     this.currentTime = 0;
     this.sampleRate = 44100;
-    this.wasmProcessors = {
-      audio: null,
-      effects: null
-    };
   }
 
   /**
@@ -35,8 +31,6 @@ class AudioEngine {
     this.masterGain = this.audioContext.createGain();
     this.masterGain.connect(this.audioContext.destination);
 
-    // Load WASM modules
-    await this.loadWasmModules();
 
     console.log('AudioEngine initialized', {
       sampleRate: this.sampleRate,
@@ -47,21 +41,7 @@ class AudioEngine {
   /**
    * Load WASM processing modules
    */
-  async loadWasmModules() {
-    try {
-      // Note: These will be loaded once WASM modules are built
-      // For now, we'll create placeholder fallbacks
-      console.log('WASM modules will be loaded when compiled');
 
-      // In production, you would do:
-      // const audioModule = await import('/wasm/audio-processor.js');
-      // this.wasmProcessors.audio = await audioModule.default();
-      // const effectsModule = await import('/wasm/effects-processor.js');
-      // this.wasmProcessors.effects = await effectsModule.default();
-    } catch (error) {
-      console.warn('WASM modules not yet compiled, using JavaScript fallbacks:', error);
-    }
-  }
 
   /**
    * Resume audio context (required after user interaction)
@@ -272,9 +252,11 @@ class AudioEngine {
    * Pause playback
    */
   pause() {
-    this.audioContext.suspend();
-    this.isPlaying = false;
+    // Stop the scheduled sources; the store remembers the position. (The
+    // context keeps running so the next play() is not stacked on top.)
+    this.stop();
   }
+
 
   /**
    * Set track volume
@@ -283,9 +265,21 @@ class AudioEngine {
     const track = this.tracks.get(trackId);
     if (track) {
       track.volume = volume;
-      track.gainNode.gain.value = volume;
+      track.gainNode.gain.value = track.muted ? 0 : volume;
     }
   }
+
+  /** Apply volume / pan / mute in one go (used after undo/redo). */
+  setTrackState(trackId, { volume = 1, pan = 0, muted = false } = {}) {
+    const track = this.tracks.get(trackId);
+    if (!track) return;
+    track.volume = volume;
+    track.pan = pan;
+    track.muted = muted;
+    track.gainNode.gain.value = muted ? 0 : volume;
+    track.panNode.pan.value = pan;
+  }
+
 
   /**
    * Set track pan
@@ -309,6 +303,7 @@ class AudioEngine {
     }
   }
 
+
   /**
    * Set master volume
    */
@@ -324,20 +319,6 @@ class AudioEngine {
     if (!track || !track.buffer) return null;
 
     return track.buffer.getChannelData(channelIndex);
-  }
-
-  /**
-   * Apply WASM processing to a buffer
-   */
-  applyWasmEffect(trackId, effectName, params) {
-    const bufferData = this.getBufferData(trackId);
-    if (!bufferData) return null;
-
-    // Convert Float32Array to vector for WASM
-    // This is where you'd use the WASM processors
-    // For now, return original data
-    console.log('Effect applied:', effectName, params);
-    return bufferData;
   }
 
   /**
