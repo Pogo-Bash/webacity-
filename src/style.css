@@ -1,31 +1,140 @@
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  body {
-    @apply m-0 bg-darker text-gray-100 overflow-hidden;
-  }
+/* Catppuccin Mocha (default) and Latte, as "R G B" so Tailwind can add alpha. */
+:root {
+  color-scheme: dark;
+  --ctp-rosewater: 245 224 220; --ctp-flamingo: 242 205 205; --ctp-pink: 245 194 231;
+  --ctp-mauve: 203 166 247;     --ctp-red: 243 139 168;      --ctp-maroon: 235 160 172;
+  --ctp-peach: 250 179 135;     --ctp-yellow: 249 226 175;   --ctp-green: 166 227 161;
+  --ctp-teal: 148 226 213;      --ctp-sky: 137 220 235;      --ctp-sapphire: 116 199 236;
+  --ctp-blue: 137 180 250;      --ctp-lavender: 180 190 254;
+  --ctp-text: 205 214 244;      --ctp-subtext1: 186 194 222; --ctp-subtext0: 166 173 200;
+  --ctp-overlay2: 147 153 178;  --ctp-overlay1: 127 132 156; --ctp-overlay0: 108 112 134;
+  --ctp-surface2: 88 91 112;    --ctp-surface1: 69 71 90;    --ctp-surface0: 49 50 68;
+  --ctp-base: 30 30 46;         --ctp-mantle: 24 24 37;      --ctp-crust: 17 17 27;
+}
+[data-theme="latte"] {
+  color-scheme: light;
+  --ctp-rosewater: 220 138 120; --ctp-flamingo: 221 120 120; --ctp-pink: 234 118 203;
+  --ctp-mauve: 136 57 239;      --ctp-red: 210 15 57;        --ctp-maroon: 230 69 83;
+  --ctp-peach: 254 100 11;      --ctp-yellow: 223 142 29;    --ctp-green: 64 160 43;
+  --ctp-teal: 23 146 153;       --ctp-sky: 4 165 229;        --ctp-sapphire: 32 159 181;
+  --ctp-blue: 30 102 245;       --ctp-lavender: 114 135 253;
+  --ctp-text: 76 79 105;        --ctp-subtext1: 92 95 119;   --ctp-subtext0: 108 111 133;
+  --ctp-overlay2: 124 127 147;  --ctp-overlay1: 140 143 161; --ctp-overlay0: 156 160 176;
+  --ctp-surface2: 172 176 190;  --ctp-surface1: 188 192 204; --ctp-surface0: 204 208 218;
+  --ctp-base: 239 241 245;      --ctp-mantle: 230 233 239;   --ctp-crust: 220 224 232;
+}
 
+@layer base {
+  html {
+    @apply bg-crust text-text antialiased;
+    font-family: theme("fontFamily.sans");
+    font-feature-settings: "cv11", "ss01";
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--ctp-surface1)) transparent;
+  }
+  body {
+    @apply m-0 overflow-hidden;
+  }
   #app {
     @apply h-screen w-screen flex flex-col;
+  }
+  ::selection {
+    @apply bg-mauve/25;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--ctp-mauve));
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--ctp-surface1));
+    border-radius: 999px;
+    border: 3px solid rgb(var(--ctp-crust));
+  }
+  ::-webkit-scrollbar-corner { background: transparent; }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    border-radius: 999px;
+    background: rgb(var(--ctp-surface1));
+    outline-offset: 4px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    background: rgb(var(--ctp-mauve));
+    border: 2px solid rgb(var(--ctp-base));
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    background: rgb(var(--ctp-mauve));
+    border: 2px solid rgb(var(--ctp-base));
+    cursor: pointer;
+  }
+  button:disabled {
+    @apply opacity-40 cursor-not-allowed;
   }
 }
 
 @layer components {
-  .waveform-canvas {
-    @apply cursor-crosshair;
+  /* House label: small mono, tracked, "// section" */
+  .label {
+    @apply font-mono text-[10px] uppercase tracking-[0.14em] text-overlay1;
   }
-
-  .track-container {
-    @apply bg-dark border border-gray-700 rounded-lg overflow-hidden;
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 h-8 px-2.5 shrink-0 whitespace-nowrap rounded-lg text-xs font-medium
+      text-subtext1 hover:text-text hover:bg-surface0 transition-colors;
   }
-
+  .btn-icon {
+    @apply inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg text-subtext1
+      hover:text-text hover:bg-surface0 transition-colors;
+  }
+  .btn-accent {
+    @apply inline-flex items-center justify-center gap-1.5 h-8 px-3 shrink-0 whitespace-nowrap rounded-lg text-xs font-semibold
+      bg-mauve text-crust hover:bg-mauve/90 transition-colors;
+  }
   .toolbar-button {
-    @apply px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded transition-colors duration-200;
+    @apply btn;
   }
-
+  .input {
+    @apply bg-mantle border border-surface0 rounded-lg px-2.5 h-8 text-sm text-text outline-none
+      focus:border-mauve/60;
+  }
+  .panel-section {
+    @apply rounded-xl border border-surface0 bg-mantle/60 p-3;
+  }
   .effect-panel {
-    @apply bg-dark border border-gray-700 rounded-lg p-4;
+    @apply panel-section;
+  }
+  .track-container {
+    @apply bg-base;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

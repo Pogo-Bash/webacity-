@@ -1,12 +1,12 @@
 <template>
-  <div v-if="visible" class="stem-panel-container fixed right-4 top-20 w-96 max-h-[calc(100vh-6rem)] overflow-y-auto bg-gray-800 rounded-lg shadow-2xl z-50">
+  <div v-if="visible" class="stem-panel-container h-full w-full overflow-y-auto bg-base">
     <!-- Header -->
-    <div class="sticky top-0 bg-gray-800 border-b border-gray-700 p-4 flex items-center justify-between">
+    <div class="sticky top-0 z-10 bg-base/95 backdrop-blur border-b border-surface0 px-4 h-12 flex items-center justify-between">
       <div class="flex items-center gap-2">
         <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
         </svg>
-        <h3 class="text-white font-semibold">AI Stem Separation</h3>
+        <h3 class="label !text-subtext0"><span class="text-mauve">//</span> AI Stem Separation</h3>
       </div>
       <button @click="$emit('close')" class="text-gray-400 hover:text-white">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -30,7 +30,7 @@
             <a
               href="https://mvsep.com"
               target="_blank"
-              class="flex-1 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded transition-colors text-center"
+              class="flex-1 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-crust text-sm rounded transition-colors text-center"
             >
               Get API Key
             </a>
@@ -155,7 +155,7 @@
                 <a
                   href="https://mvsep.com/pricing"
                   target="_blank"
-                  class="inline-block mt-2 px-3 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded transition-colors"
+                  class="inline-block mt-2 px-3 py-1 bg-red-600 hover:bg-red-700 text-crust text-xs rounded transition-colors"
                 >
                   Buy Credits
                 </a>
@@ -177,7 +177,7 @@
         <button
           @click="startSeparation"
           :disabled="!canStartSeparation || processing"
-          class="w-full px-4 py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-medium rounded-lg transition-colors"
+          class="w-full px-4 py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-crust font-medium rounded-lg transition-colors"
         >
           <span v-if="!processing">🎵 Separate Stems</span>
           <span v-else>⏳ Processing...</span>
@@ -243,7 +243,7 @@
                     <button
                       @click="addStemToTrack(stem)"
                       :disabled="addingToTrack === stem.url"
-                      class="flex-1 px-2 py-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white text-xs rounded transition-colors"
+                      class="flex-1 px-2 py-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-crust text-xs rounded transition-colors"
                     >
                       {{ addingToTrack === stem.url ? '...' : '➕ Add' }}
                     </button>
@@ -286,7 +286,7 @@
           <button
             @click="validateAndSaveApiKey"
             :disabled="!apiKeyInput || validating"
-            class="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white text-sm rounded transition-colors"
+            class="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-crust text-sm rounded transition-colors"
           >
             {{ validating ? 'Validating...' : 'Validate & Save' }}
           </button>
@@ -427,12 +427,13 @@ async function startSeparation() {
 
   try {
     // Get audio buffer
-    if (!selectedTrack.value.buffer) {
+    const trackBuffer = audioStore.getTrackMixdown(selectedTrack.value.id)
+    if (!trackBuffer) {
       throw new Error('No audio buffer available')
     }
 
     // Convert AudioBuffer to WAV Blob
-    const wavBlob = await audioBufferToWavBlob(selectedTrack.value.buffer)
+    const wavBlob = await audioBufferToWavBlob(trackBuffer)
 
     // Create separation job
     const preset = SEPARATION_PRESETS[selectedPreset.value]
@@ -528,8 +529,7 @@ async function addStemToTrack(stem) {
     const audioBuffer = await audioStore.engine.audioContext.decodeAudioData(arrayBuffer)
 
     // Add as new track
-    const track = audioStore.addTrack(`${stem.name}`)
-    audioStore.addClipToTrack(track.id, audioBuffer, 0, stem.name)
+    audioStore.addTrackWithBuffer(`${stem.name}`, audioBuffer)
 
     console.log(`✅ Added ${stem.name} to timeline`)
   } catch (error) {

@@ -15,10 +15,11 @@ if ! command -v emcc &> /dev/null; then
 fi
 
 # Create output directory if it doesn't exist
+cd "$(dirname "$0")"
 mkdir -p ../../public/wasm
 
 # Build using Makefile
 make -C . all
 
 echo "WASM modules built successfully!"
-echo "Output files are in public/wasm/"
+echo "Output: public/wasm/webacity-dsp.wasm"

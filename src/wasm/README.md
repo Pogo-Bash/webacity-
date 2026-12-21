@@ -1,57 +1,45 @@
-# WASM Audio Processing Modules
+# webacity DSP (C++ → WebAssembly)
 
-This directory contains C++ source code for high-performance audio processing compiled to WebAssembly.
+The effects webacity runs on audio, written in C++17 and compiled with
+Emscripten to one standalone module, `public/wasm/webacity-dsp.wasm`
+(about 20 KB, no Emscripten JS glue).
 
-## Prerequisites
+## Build
 
-Install Emscripten SDK:
+Install and activate the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html), then from the repo root:
+
 ```bash
-git clone https://github.com/emscripten-core/emsdk.git
-cd emsdk
-./emsdk install latest
-./emsdk activate latest
-source ./emsdk_env.sh
+source /path/to/emsdk/emsdk_env.sh
+npm run build:wasm      # runs src/wasm/build.sh → make
+npm test                # compares every effect with the JS reference versions
 ```
 
-## Building
+## Layout
 
-From this directory:
-```bash
-./build.sh
-```
+- `include/dsp.h`: `WDSP_EXPORT` (extern "C", kept and exported) and shared helpers.
+- `audio/AudioProcessor.cpp`: memory (`wdsp_alloc`, `wdsp_free`) and the
+  simple sample operations: `wdsp_amplify`, `wdsp_peak`, `wdsp_normalize`,
+  `wdsp_scale`, `wdsp_fade_in`, `wdsp_fade_out`, `wdsp_reverse`.
+- `effects/Effects.cpp`: `wdsp_low_pass`, `wdsp_high_pass` (biquads),
+  `wdsp_compress`, `wdsp_equalizer` (10 RBJ peaking bands), `wdsp_delay`,
+  `wdsp_distortion`, `wdsp_reverb` (Freeverb-style).
 
-Or manually with make:
-```bash
-make all
-```
+## Calling convention
 
-## Modules
+Every function works in place on one channel of `float` samples in linear memory:
 
-### AudioProcessor
-Basic audio operations:
-- Amplify
-- Normalize
-- Fade In/Out
-- Reverse
-- Mix
+1. `ptr = wdsp_alloc(n * 4)`
+2. copy the channel into the module's memory at `ptr` (a `Float32Array` view of `memory.buffer`)
+3. call `wdsp_<effect>(ptr, n, sampleRate?, params…)`
+4. copy the result back out and call `wdsp_free(ptr)`
 
-### EffectsProcessor
-Audio effects:
-- Low/High Pass Filters
-- Compressor
-- Delay
-- Reverb
-- Distortion
+`src/audio/dsp.js` wraps this (`createDsp(wasm)` → `process(effect, params, channels, sampleRate)`),
+and the effects worker uses it. If the module can't be fetched or instantiated, the
+same function runs the JavaScript versions in `dsp.js`.
 
-## Output
+## Adding an effect
 
-Compiled modules are placed in `public/wasm/`:
-- `audio-processor.js` + `audio-processor.wasm`
-- `effects-processor.js` + `effects-processor.wasm`
-
-## Adding New Effects
-
-1. Add your effect function to the appropriate `.cpp` file
-2. Add the binding in the `EMSCRIPTEN_BINDINGS` section
-3. Rebuild with `./build.sh`
-4. Import and use in JavaScript/Vue components
+1. Add a `WDSP_EXPORT` function in one of the `.cpp` files.
+2. Add `_wdsp_<name>` to `EXPORTED_FUNCTIONS` in the `Makefile`.
+3. Add a JS reference version and a case in `createDsp` in `src/audio/dsp.js`.
+4. Add a test in `tests/dsp.test.js` comparing the two, then `npm run build:wasm && npm test`.

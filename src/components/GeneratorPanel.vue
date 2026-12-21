@@ -1,7 +1,7 @@
 <template>
-  <div v-if="visible" class="generator-panel-container fixed right-4 top-20 w-96 max-h-[calc(100vh-6rem)] overflow-y-auto bg-gray-800 rounded-lg shadow-2xl z-50">
-    <div class="sticky top-0 bg-gray-800 border-b border-gray-700 p-4 flex items-center justify-between">
-      <h3 class="text-white font-semibold">Generate Audio</h3>
+  <div v-if="visible" class="generator-panel-container h-full w-full overflow-y-auto bg-base">
+    <div class="sticky top-0 z-10 bg-base/95 backdrop-blur border-b border-surface0 px-4 h-12 flex items-center justify-between">
+      <h3 class="label !text-subtext0"><span class="text-mauve">//</span> Generate Audio</h3>
       <button @click="$emit('close')" class="text-gray-400 hover:text-white">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -344,44 +344,16 @@ async function previewTone() {
 </script>
 
 <style scoped>
-input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  background: #374151;
-  outline: none;
-  border-radius: 4px;
-  height: 4px;
-}
-
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  background: #3b82f6;
-  cursor: pointer;
-  border-radius: 50%;
-}
-
-input[type="range"]::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  background: #3b82f6;
-  cursor: pointer;
-  border-radius: 50%;
-  border: none;
-}
-
 .btn-apply {
-  @apply w-full px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded transition-colors;
+  @apply w-full h-8 px-3 rounded-lg bg-mauve text-crust text-xs font-semibold hover:bg-mauve/90 transition-colors;
 }
 
 .btn-preview {
-  @apply px-3 py-2 bg-green-600 hover:bg-green-700 text-white text-sm rounded transition-colors;
+  @apply px-3 py-2 bg-green-600 hover:bg-green-700 text-crust text-sm rounded transition-colors;
 }
 
 .btn-stop {
-  @apply px-3 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded transition-colors;
+  @apply px-3 py-2 bg-red-600 hover:bg-red-700 text-crust text-sm rounded transition-colors;
 }
 
 select {

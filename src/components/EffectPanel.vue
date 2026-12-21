@@ -1,7 +1,7 @@
 <template>
-  <div v-if="visible" class="effect-panel-container fixed right-4 top-20 w-80 max-h-[calc(100vh-6rem)] overflow-y-auto bg-gray-800 rounded-lg shadow-2xl z-50">
-    <div class="sticky top-0 bg-gray-800 border-b border-gray-700 p-4 flex items-center justify-between">
-      <h3 class="text-white font-semibold">Effects</h3>
+  <div v-if="visible" class="effect-panel-container h-full w-full overflow-y-auto bg-base">
+    <div class="sticky top-0 z-10 bg-base/95 backdrop-blur border-b border-surface0 px-4 h-12 flex items-center justify-between">
+      <h3 class="label !text-subtext0"><span class="text-mauve">//</span> Effects</h3>
       <button @click="$emit('close')" class="text-gray-400 hover:text-white">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -24,16 +24,18 @@
       Select a track to apply effects
     </div>
 
-    <div v-else class="p-4 space-y-4">
-      <div class="text-sm mb-4">
+    <div v-else class="p-4 space-y-4" :class="{ 'opacity-60 pointer-events-none': busy }">
+      <div class="text-sm mb-4" data-testid="effect-target">
         <div class="text-gray-400">
-          Track: <span class="text-white">{{ selectedTrack.name }}</span>
+          Applies to:
+          <span v-if="audioStore.effectTarget" class="text-white">{{ audioStore.effectTarget.label }}</span>
+          <span v-else class="text-gray-500">nothing selected</span>
         </div>
-        <div v-if="audioStore.selectedClipId" class="text-blue-400 mt-1">
-          Selected Clip: <span class="text-white">{{ selectedClipName }}</span>
+        <div class="text-gray-500 mt-1 text-xs">
+          Drag on a waveform to pick a range, or click a clip. Ctrl+Z undoes.
         </div>
-        <div v-else class="text-gray-500 mt-1 text-xs">
-          Click a clip to apply effects to it specifically
+        <div class="mt-1 text-xs" :class="audioStore.dspBackend === 'wasm' ? 'text-green-400' : 'text-yellow-500'">
+          DSP: {{ audioStore.dspBackend === 'wasm' ? 'C++ compiled to WebAssembly' : audioStore.dspBackend === 'js' ? 'JavaScript fallback' : 'loading...' }}
         </div>
       </div>
 
@@ -291,6 +293,42 @@
           <button @click="applyReverb" class="btn-apply">Apply Reverb</button>
         </div>
       </div>
+
+      <!-- Echo -->
+      <div class="effect-panel">
+        <h4 class="text-white text-sm font-medium mb-3">Echo</h4>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs text-gray-400">Delay</label>
+            <span class="text-xs text-white">{{ (echoDelay * 1000).toFixed(0) }} ms</span>
+          </div>
+          <input type="range" min="0.05" max="1" step="0.01" v-model.number="echoDelay" class="w-full" />
+          <div class="flex items-center justify-between">
+            <label class="text-xs text-gray-400">Feedback</label>
+            <span class="text-xs text-white">{{ (echoFeedback * 100).toFixed(0) }}%</span>
+          </div>
+          <input type="range" min="0" max="0.9" step="0.05" v-model.number="echoFeedback" class="w-full" />
+          <div class="flex items-center justify-between">
+            <label class="text-xs text-gray-400">Mix</label>
+            <span class="text-xs text-white">{{ (echoMix * 100).toFixed(0) }}%</span>
+          </div>
+          <input type="range" min="0" max="1" step="0.05" v-model.number="echoMix" class="w-full" />
+          <button @click="applyEcho" class="btn-apply">Apply Echo</button>
+        </div>
+      </div>
+
+      <!-- Distortion -->
+      <div class="effect-panel">
+        <h4 class="text-white text-sm font-medium mb-3">Distortion</h4>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs text-gray-400">Drive</label>
+            <span class="text-xs text-white">{{ distortionAmount.toFixed(1) }}x</span>
+          </div>
+          <input type="range" min="1" max="20" step="0.5" v-model.number="distortionAmount" class="w-full" />
+          <button @click="applyDistortion" class="btn-apply">Apply Distortion</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -298,8 +336,6 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useAudioStore } from '../stores/audioStore'
-import { useHistoryStore } from '../stores/historyStore'
-import { ApplyEffectCommand, ApplyEffectToClipCommand } from '../utils/commands'
 import { storeToRefs } from 'pinia'
 
 defineProps({
@@ -312,7 +348,6 @@ defineProps({
 defineEmits(['close'])
 
 const audioStore = useAudioStore()
-const historyStore = useHistoryStore()
 const { selectedTrack, selection } = storeToRefs(audioStore)
 
 // Get selected clip name
@@ -360,42 +395,32 @@ const reverbDamping = ref(0.5)
 const reverbWetLevel = ref(0.3)
 const reverbDryLevel = ref(0.7)
 
-// Helper function to apply effects with undo support
-function applyEffectWithUndo(effectName, params) {
-  // If a clip is selected, apply effect to clip with undo
-  if (audioStore.selectedClipId) {
-    try {
-      const command = new ApplyEffectToClipCommand(
-        audioStore,
-        audioStore.selectedClipId,
-        effectName,
-        params
-      )
-      historyStore.execute(command)
-      console.log(`✅ ${effectName} applied to clip (Ctrl+Z to undo)`)
-    } catch (error) {
-      console.error(`Failed to apply ${effectName} to clip:`, error)
-      alert('Failed to apply effect to clip')
-    }
-    return
-  }
+// Echo / distortion parameters
+const echoDelay = ref(0.3)
+const echoFeedback = ref(0.4)
+const echoMix = ref(0.5)
+const distortionAmount = ref(3)
 
-  // Otherwise apply to track (old behavior) with undo
-  if (!selectedTrack.value) return
+const busy = computed(() => audioStore.effectProgress !== null)
+
+// Apply to the selected range, else the selected clip, else the whole
+// selected track. Every effect is one undo step.
+async function applyEffectWithUndo(effectName, params) {
   try {
-    const command = new ApplyEffectCommand(
-      audioStore,
-      selectedTrack.value.id,
-      effectName,
-      params,
-      selection.value
-    )
-    historyStore.execute(command)
-    console.log(`✅ ${effectName} applied (Ctrl+Z to undo)`)
+    const ok = await audioStore.applyEffect(effectName, params)
+    if (!ok && !busy.value) alert('Select a track, clip or range first')
   } catch (error) {
     console.error(`Failed to apply ${effectName}:`, error)
-    alert('Failed to apply effect')
+    alert(`Failed to apply effect: ${error.message}`)
   }
+}
+
+function applyEcho() {
+  applyEffectWithUndo('echo', { delayTime: echoDelay.value, feedback: echoFeedback.value, mix: echoMix.value })
+}
+
+function applyDistortion() {
+  applyEffectWithUndo('distortion', { amount: distortionAmount.value })
 }
 
 function applyAmplify() {
@@ -448,23 +473,19 @@ function applyEqualizer() {
 }
 
 function detectPitchNow() {
-  // Get the current audio data to analyze
+  let channelData = null
   const clipData = audioStore.selectedClip
-  if (!clipData) {
-    if (selectedTrack.value?.buffer) {
-      // Use track buffer if no clip selected
-      const channelData = selectedTrack.value.buffer.getChannelData(0)
-      const frequency = audioStore.advancedEffects.detectPitch(channelData)
-      const note = audioStore.advancedEffects.frequencyToNote(frequency)
-      detectedPitch.value = { frequency, note }
-    }
-    return
+  if (clipData) {
+    const { clip } = clipData
+    const off = clip.bufferOffset || 0
+    const len = clip.bufferLength ?? clip.buffer.length
+    channelData = clip.buffer.getChannelData(0).subarray(off, off + len)
+  } else if (selectedTrack.value) {
+    channelData = audioStore.getTrackMixdown(selectedTrack.value.id)?.getChannelData(0)
   }
-
-  const { clip } = clipData
-  if (!clip.buffer) return
-
-  const channelData = clip.buffer.getChannelData(0)
+  if (!channelData) return
+  // A few seconds is plenty for a pitch estimate
+  channelData = channelData.subarray(0, Math.min(channelData.length, audioStore.sampleRate * 4))
   const frequency = audioStore.advancedEffects.detectPitch(channelData)
   const note = audioStore.advancedEffects.frequencyToNote(frequency)
   detectedPitch.value = { frequency, note }
@@ -509,36 +530,8 @@ function applyReverb() {
 </script>
 
 <style scoped>
-input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  background: #374151;
-  outline: none;
-  border-radius: 4px;
-  height: 4px;
-}
-
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  background: #3b82f6;
-  cursor: pointer;
-  border-radius: 50%;
-}
-
-input[type="range"]::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  background: #3b82f6;
-  cursor: pointer;
-  border-radius: 50%;
-  border: none;
-}
-
 .btn-apply {
-  @apply w-full px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded transition-colors;
+  @apply w-full h-8 px-3 rounded-lg bg-mauve text-crust text-xs font-semibold hover:bg-mauve/90 transition-colors;
 }
 
 .effect-panel-container {
