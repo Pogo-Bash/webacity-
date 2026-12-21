@@ -26,3 +26,4 @@ dist-ssr
 # local test audio served during development
 public/__test__/
 .claude/
+art/*/out/

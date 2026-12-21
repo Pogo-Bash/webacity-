@@ -8,6 +8,7 @@ import AudioAnalyzer from '../audio/AudioAnalyzer'
 import EffectsWorkerClient from '../audio/EffectsWorkerClient'
 import ffmpegService from '../services/ffmpegService'
 import { useHistoryStore } from './historyStore'
+import { TRACK_COLORS, initialTheme, applyTheme } from '../theme'
 
 const newId = (prefix) => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
 
@@ -67,6 +68,11 @@ export const useAudioStore = defineStore('audio', {
     currentTime: 0,
     duration: 0,
     zoom: 1,
+    // Horizontal zoom in pixels per second; null = fit the project to the view
+    pxPerSec: null,
+    fitPxPerSec: 100, // set by the editor view from its width
+    snapEnabled: false,
+    theme: initialTheme(),
     masterVolume: 1,
     projectName: 'Untitled Project',
     sampleRate: 44100,
@@ -1411,7 +1417,7 @@ export const useAudioStore = defineStore('audio', {
       const clipIndex = fromTrack.clips.findIndex(c => c.id === clipId)
       if (clipIndex === -1) return false
 
-      if (this.timelineSnapInterval > 0) {
+      if (this.snapEnabled && this.timelineSnapInterval > 0) {
         newStartTime = Math.round(newStartTime / this.timelineSnapInterval) * this.timelineSnapInterval
       }
       newStartTime = Math.max(0, newStartTime)
@@ -1438,11 +1444,29 @@ export const useAudioStore = defineStore('audio', {
     },
 
     getRandomTrackColor() {
-      const colors = [
-        '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b',
-        '#10b981', '#06b6d4', '#6366f1', '#ef4444'
-      ]
-      return colors[this.tracks.length % colors.length]
+      // Catppuccin palette names, resolved per theme when drawing
+      return TRACK_COLORS[this.tracks.length % TRACK_COLORS.length]
+    },
+
+    setTheme(theme) {
+      this.theme = theme === 'latte' ? 'latte' : 'mocha'
+      applyTheme(this.theme)
+    },
+
+    toggleTheme() {
+      this.setTheme(this.theme === 'latte' ? 'mocha' : 'latte')
+    },
+
+    /** Zoom in (factor > 1) or out; never further out than fit-to-view. */
+    zoomBy(factor) {
+      const fitPps = this.fitPxPerSec || 100
+      const current = this.pxPerSec ?? fitPps
+      const next = Math.min(4000, Math.max(fitPps, current * factor))
+      this.pxPerSec = next <= fitPps * 1.001 ? null : next
+    },
+
+    zoomFit() {
+      this.pxPerSec = null
     },
 
     reset() {

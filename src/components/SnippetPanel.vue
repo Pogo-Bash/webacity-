@@ -1,11 +1,7 @@
 <template>
-  <div v-if="visible" class="snippet-panel-container fixed left-4 top-20 w-80 max-h-[calc(100vh-6rem)] overflow-y-auto bg-gray-800 rounded-lg shadow-2xl z-50">
-    <div class="sticky top-0 bg-gray-800 border-b border-gray-700 p-4 flex items-center justify-between">
-      <h3 class="text-white font-semibold flex items-center gap-2">
-        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-          <path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm0 4c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm6 12H6v-1.4c0-2 4-3.1 6-3.1s6 1.1 6 3.1V19z"/>
-        </svg>
-        Snippets
+  <div v-if="visible" class="snippet-panel-container h-full w-full overflow-y-auto bg-base">
+    <div class="sticky top-0 z-10 bg-base/95 backdrop-blur border-b border-surface0 px-4 h-12 flex items-center justify-between">
+      <h3 class="label !text-subtext0 flex items-center gap-2"><span class="text-mauve">//</span> Snippets
       </h3>
       <button @click="$emit('close')" class="text-gray-400 hover:text-white">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -19,7 +15,7 @@
       <button
         v-if="audioStore.hasSelection"
         @click="createSnippet"
-        class="w-full mb-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors flex items-center justify-center gap-2"
+        class="w-full mb-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-crust rounded transition-colors flex items-center justify-center gap-2"
       >
         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
           <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
@@ -70,8 +66,14 @@
             </span>
           </div>
 
-          <div class="mt-2 text-xs text-gray-500 italic">
-            Drag to track to place
+          <div class="mt-2 flex items-center justify-between gap-2">
+            <span class="text-xs text-gray-500">drag onto a track, or</span>
+            <button
+              class="btn h-7 border border-surface1"
+              :disabled="!audioStore.tracks.length"
+              title="Place on the selected track at the playhead"
+              @click="placeAtPlayhead(snippet)"
+            >Place at playhead</button>
           </div>
         </div>
       </div>
@@ -91,6 +93,11 @@
 <script setup>
 import { ref, watch, onMounted, nextTick } from 'vue'
 import { useAudioStore } from '../stores/audioStore'
+
+function placeAtPlayhead(snippet) {
+  const trackId = audioStore.selectedTrackId || audioStore.tracks[0]?.id
+  if (trackId) audioStore.placeSnippet(snippet.id, trackId, audioStore.currentTime)
+}
 
 defineProps({
   visible: {
